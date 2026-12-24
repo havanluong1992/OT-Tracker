@@ -138,6 +138,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginPassInput = document.getElementById('login-pass');
     const langBtn = document.getElementById('lang-btn');
     const langText = document.getElementById('lang-text');
+    const themeBtn = document.getElementById('theme-btn');
+    const themeColorMeta = document.getElementById('theme-color-meta');
     const syncBtn = document.getElementById('sync-btn');
     const syncStatusText = document.getElementById('sync-status-text');
     const syncPullBtn = document.getElementById('sync-pull-btn');
@@ -217,7 +219,9 @@ document.addEventListener('DOMContentLoaded', () => {
             restore_json: "Nhập JSON",
             json_exported: "Đã tải file sao lưu JSON!",
             json_imported: "Đã nhập dữ liệu & đồng bộ lên Cloud!",
-            json_invalid: "File JSON không hợp lệ!"
+            json_invalid: "File JSON không hợp lệ!",
+            theme_light_label: "Chế độ Sáng (bấm để chuyển sang Tối)",
+            theme_dark_label: "Chế độ Tối (bấm để chuyển sang Sáng)"
         },
         ko: {
             total_ot: "총 초과 근무(OT)", meal_tickets: "식권(개)", sunday: "일요일(OT)", work_day: "근무 일자",
@@ -266,7 +270,9 @@ document.addEventListener('DOMContentLoaded', () => {
             restore_json: "JSON 복원",
             json_exported: "JSON 백업 파일을 다운로드했습니다!",
             json_imported: "데이터 복원 및 클라우드 동기화 완료!",
-            json_invalid: "유효하지 않은 JSON 파일입니다!"
+            json_invalid: "유효하지 않은 JSON 파일입니다!",
+            theme_light_label: "라이트 모드 (다크 모드로 전환)",
+            theme_dark_label: "다크 모드 (라이트 모드로 전환)"
         }
     };
 
@@ -335,6 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         populateTimeSelects();
+        initTheme();
         datePicker.valueAsDate = selectedDate;
         outDateInput.valueAsDate = selectedDate;
         updateUIText();
@@ -605,6 +612,48 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function applyTheme(theme) {
+        const normalized = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', normalized);
+        if (themeColorMeta) {
+            themeColorMeta.setAttribute('content', normalized === 'light' ? '#f1f5f9' : '#0f172a');
+        }
+        if (themeBtn) {
+            const lang = translations[currentLang] || translations.vi;
+            themeBtn.classList.toggle('is-light', normalized === 'light');
+            themeBtn.innerHTML = normalized === 'light'
+                ? '<i class="fa-solid fa-sun"></i>'
+                : '<i class="fa-solid fa-moon"></i>';
+            const label = normalized === 'light' ? lang.theme_light_label : lang.theme_dark_label;
+            themeBtn.title = label;
+            themeBtn.setAttribute('aria-label', label);
+        }
+    }
+
+    function initTheme() {
+        const saved = localStorage.getItem('ot_theme');
+        const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        applyTheme(saved || (prefersLight ? 'light' : 'dark'));
+
+        if (window.matchMedia) {
+            const mq = window.matchMedia('(prefers-color-scheme: light)');
+            const handleSystemTheme = (e) => {
+                if (!localStorage.getItem('ot_theme')) {
+                    applyTheme(e.matches ? 'light' : 'dark');
+                }
+            };
+            if (mq.addEventListener) mq.addEventListener('change', handleSystemTheme);
+            else if (mq.addListener) mq.addListener(handleSystemTheme);
+        }
+    }
+
+    function toggleTheme() {
+        const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        const next = current === 'light' ? 'dark' : 'light';
+        localStorage.setItem('ot_theme', next);
+        applyTheme(next);
+    }
+
     function updateUIText() {
         const lang = translations[currentLang];
         document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -629,6 +678,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLogs();
         loadLogForSelectedDate();
         updateSyncIndicator(cloudSyncStatus);
+        applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
     }
 
     function setupEventListeners() {
@@ -772,6 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         langBtn?.addEventListener('click', toggleLanguage);
+        themeBtn?.addEventListener('click', toggleTheme);
         closeLoginBtn?.addEventListener('click', () => closeModal(loginModal));
         loginSubmitBtn?.addEventListener('click', handleLogin);
         if (loginModal) {

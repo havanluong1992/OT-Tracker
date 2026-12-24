@@ -8,7 +8,18 @@
     <meta name="description" content="Ứng dụng ghi nhận và tính giờ tăng ca tự động">
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1a1a2e">
+    <meta name="theme-color" id="theme-color-meta" content="#0f172a">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('ot_theme');
+                var theme = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+                var meta = document.getElementById('theme-color-meta');
+                if (meta) meta.setAttribute('content', theme === 'light' ? '#f1f5f9' : '#0f172a');
+            } catch (e) {}
+        })();
+    </script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,6 +37,7 @@
                     <span class="author-tag">make by Mr.Lượng</span>
                 </div>
                 <div class="header-actions">
+                    <button id="theme-btn" class="theme-btn" aria-label="Chuyển đổi giao diện Sáng / Tối" title="Chuyển đổi giao diện Sáng / Tối"><i class="fa-solid fa-moon"></i></button>
                     <button id="sync-btn" class="sync-btn" aria-label="Đồng bộ Cloud" title="Đồng bộ dữ liệu Cloud"><i class="fa-solid fa-cloud"></i></button>
                     <button id="lang-btn" aria-label="Chuyển đổi ngôn ngữ"><i class="fa-solid fa-globe"></i> <span
                             id="lang-text">VN</span></button>
