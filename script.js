@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const checkoutNowBtn = document.getElementById('checkout-now-btn');
     const gpsStatusDiv = document.getElementById('gps-status');
     const gpsAddressSpan = document.getElementById('gps-address');
+    const selectedDaySummary = document.getElementById('selected-day-summary');
     const leaveToggle = document.getElementById('leave-toggle');
     const leaveConfirmBtn = document.getElementById('confirm-leave-btn');
     const leaveInput = document.getElementById('leave-days-input');
@@ -79,8 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             const parts = v.split(':');
-            outTimeHourSel.value = parts[0];
-            outTimeMinSel.value = parts[1];
+            outTimeHourSel.value = (parts[0] || '').padStart(2, '0');
+            outTimeMinSel.value = (parts[1] || '').padStart(2, '0');
         }
     };
 
@@ -631,13 +632,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function setupEventListeners() {
-        datePicker.addEventListener('change', (e) => {
-            if (e.target.value) {
-                selectedDate = new Date(e.target.value);
-                outDateInput.value = e.target.value;
-                loadLogForSelectedDate();
+        const handleDatePickerChange = (e) => {
+            const val = e.target.value;
+            if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return;
+            selectedDate = parseDateKey(val);
+            if (!isSameMonth(selectedDate, currentViewMonth)) {
+                currentViewMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+                updateMonthDisplay();
+                renderLogs();
             }
-        });
+            loadLogForSelectedDate();
+        };
+        datePicker.addEventListener('change', handleDatePickerChange);
+        datePicker.addEventListener('input', handleDatePickerChange);
         outDateInput.addEventListener('change', calculateOT);
         outTimeHourSel.addEventListener('change', calculateOT);
         outTimeMinSel.addEventListener('change', calculateOT);
@@ -897,6 +904,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 holidayConfirmBtn.style.opacity = "0.5";
                 holidayConfirmBtn.style.pointerEvents = "none";
             }
+            if (gpsStatusDiv && gpsAddressSpan) {
+                if (log.location && log.location.address) {
+                    gpsAddressSpan.textContent = log.location.address;
+                    gpsStatusDiv.classList.remove('hidden');
+                } else {
+                    gpsStatusDiv.classList.add('hidden');
+                }
+            }
+            if (selectedDaySummary) {
+                const lang = translations[currentLang] || translations.vi;
+                const parts = [];
+                if (log.inTime) parts.push(`${lang.checkin_time}: <strong>${log.inTime}</strong>`);
+                if (log.outTime) parts.push(`${lang.checkout_time}: <strong>${log.outTime}</strong>`);
+                if (log.leaveDays > 0) parts.push(`${lang.leave_days}: <strong>${log.leaveDays}</strong>`);
+                if (log.holidayDays > 0) parts.push(`${lang.holiday_request}: <strong>${log.holidayDays}</strong>`);
+                if (parts.length > 0) {
+                    selectedDaySummary.innerHTML = `<i class="fa-solid fa-clock"></i> <span>${parts.join(' &nbsp;•&nbsp; ')}</span>`;
+                    selectedDaySummary.classList.remove('hidden');
+                } else {
+                    selectedDaySummary.classList.add('hidden');
+                }
+            }
             calculateOT();
         } else {
             outTimeInput.value = '';
@@ -915,9 +944,25 @@ document.addEventListener('DOMContentLoaded', () => {
             holidayConfirmBtn.disabled = true;
             holidayConfirmBtn.style.opacity = "0.5";
             holidayConfirmBtn.style.pointerEvents = "none";
+            if (gpsStatusDiv) gpsStatusDiv.classList.add('hidden');
+            if (selectedDaySummary) selectedDaySummary.classList.add('hidden');
             if (mealTicketDisplay) mealTicketDisplay.textContent = '0';
             calculateOT();
         }
+        highlightSelectedLogItem(dateKey);
+    }
+
+    function parseDateKey(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return new Date(y, m - 1, d);
+    }
+
+    function highlightSelectedLogItem(dateKey) {
+        if (!logsList) return;
+        logsList.querySelectorAll('.log-item').forEach(el => {
+            if (el.dataset.date === dateKey) el.classList.add('selected-day');
+            else el.classList.remove('selected-day');
+        });
     }
 
     function updateMonthDisplay() {
@@ -940,6 +985,9 @@ document.addEventListener('DOMContentLoaded', () => {
             calculatedOtDisplay.textContent = '--';
             if (calculatedStdDisplay) calculatedStdDisplay.textContent = '--';
             if (mealTicketDisplay) mealTicketDisplay.textContent = '0';
+            if (otSeg1Display) otSeg1Display.textContent = '0.0h';
+            if (otSeg2Display) otSeg2Display.textContent = '0.0h';
+            if (otSeg3Display) otSeg3Display.textContent = '0.0h';
             const stdH = (Math.max(leaveDaysVal, holidayDaysVal)) * 8;
             return { total: 0, s1: 0, s2: 0, s3: 0, meals: 0, standardHours: stdH, leaveDays: leaveDaysVal, holidayDays: holidayDaysVal };
         }
@@ -1210,12 +1258,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const l = dayData.log;
 
             const item = document.createElement('div');
-            item.className = 'log-item' + (!l ? ' empty-log' : '');
+            const isSelectedDay = dayData.dateKey === formatDateKey(selectedDate);
+            item.className = 'log-item' + (!l ? ' empty-log' : '') + (isSelectedDay ? ' selected-day' : '');
+            item.dataset.date = dayData.dateKey;
             item.onclick = () => {
-                selectedDate = new Date(dayData.timestamp);
-                datePicker.valueAsDate = selectedDate;
+                selectedDate = parseDateKey(dayData.dateKey);
+                datePicker.value = dayData.dateKey;
                 loadLogForSelectedDate();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (window.innerWidth < 900) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             };
 
             const dayStr = date.toLocaleDateString(currentLang === 'vi' ? 'vi-VN' : 'ko-KR', { day: '2-digit', month: '2-digit' });

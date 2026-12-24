@@ -1933,6 +1933,42 @@ select {
     opacity: 1;
 }
 
+.log-item.selected-day {
+    border-color: rgba(76, 201, 240, 0.65);
+    box-shadow: 0 0 0 1px rgba(76, 201, 240, 0.3), 0 4px 14px rgba(76, 201, 240, 0.12);
+    background: rgba(30, 41, 59, 0.95);
+    opacity: 1;
+}
+
+.selected-day-summary {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(76, 201, 240, 0.1);
+    border: 1px solid rgba(76, 201, 240, 0.28);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    animation: fadeIn 0.2s ease;
+}
+
+.selected-day-summary i {
+    color: var(--primary-color);
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+.selected-day-summary strong {
+    color: var(--primary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.selected-day-summary.hidden {
+    display: none;
+}
+
 .log-date {
     min-width: 72px;
     flex-shrink: 0;
