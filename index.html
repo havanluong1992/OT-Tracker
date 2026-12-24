@@ -106,16 +106,18 @@
                 -->
             </section>
 
+            <!-- Main Workspace (2-column on PC, stacked on Mobile) -->
+            <div class="workspace-grid">
             <!-- Input Section -->
             <section class="input-section glass-panel">
-                <div class="input-row-multi date-row">
+                <div class="input-row-multi date-row single-col">
                     <div class="form-group">
                         <label for="date-picker" data-i18n="work_day">Ngày làm việc</label>
                         <input type="date" id="date-picker">
                     </div>
                 </div>
 
-                <div class="input-row-multi date-row">
+                <div class="input-row-multi date-row two-col">
                     <div class="form-group">
                         <label for="out-date" data-i18n="checkout_day">Ngày tan ca</label>
                         <input type="date" id="out-date" class="full-width-input">
@@ -189,7 +191,7 @@
                     </button>
                 </div>
 
-                <div id="gps-status" class="gps-status hidden" style="width: 66%; margin: 0 0 16px 0;">
+                <div id="gps-status" class="gps-status hidden">
                     <i class="fa-solid fa-location-crosshairs"></i> <span id="gps-address"></span>
                 </div>
 
@@ -229,6 +231,7 @@
                     <div class="empty-state" data-i18n="no_data">Chưa có dữ liệu tháng này</div>
                 </div>
             </section>
+            </div>
         </main>
 
         <!-- Settings Modal -->
@@ -236,7 +239,7 @@
             <div class="modal-content glass-panel">
                 <div class="modal-header">
                     <h3 data-i18n="settings">Cài đặt</h3>
-                    <button id="close-settings"><i class="fa-solid fa-xmark"></i></button>
+                    <button id="close-settings" class="modal-close-icon"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
@@ -294,7 +297,7 @@
             <div class="modal-content glass-panel">
                 <div class="modal-header">
                     <h3 data-i18n="login_btn">Đăng Nhập</h3>
-                    <button id="close-login"><i class="fa-solid fa-xmark"></i></button>
+                    <button id="close-login" class="modal-close-icon"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
