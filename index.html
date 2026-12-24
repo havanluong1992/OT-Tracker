@@ -25,7 +25,8 @@
                     <h1>OT Tracker</h1>
                     <span class="author-tag">make by Mr.Lượng</span>
                 </div>
-                <div>
+                <div class="header-actions">
+                    <button id="sync-btn" class="sync-btn" aria-label="Đồng bộ Cloud" title="Đồng bộ dữ liệu Cloud"><i class="fa-solid fa-cloud"></i></button>
                     <button id="lang-btn" aria-label="Chuyển đổi ngôn ngữ"><i class="fa-solid fa-globe"></i> <span
                             id="lang-text">VN</span></button>
                     <button id="login-btn" aria-label="Đăng nhập"><i class="fa-solid fa-user-lock"></i></button>
@@ -258,10 +259,28 @@
                         <p class="hint" data-i18n="std_checkout_hint">Giờ kết thúc làm việc chính thức để tính OT.</p>
                     </div>
 
+                    <div class="form-group cloud-sync-box">
+                        <label data-i18n="cloud_sync_title">Đồng bộ Cloud (Neon Postgres)</label>
+                        <div id="sync-status-text" class="sync-status-text" data-i18n="sync_checking">Đang kiểm tra kết nối...</div>
+                        <div class="sync-actions-grid">
+                            <button id="sync-pull-btn" class="secondary-btn"><i class="fa-solid fa-cloud-arrow-down"></i>
+                                <span data-i18n="sync_pull">Tải từ Cloud</span></button>
+                            <button id="sync-push-btn" class="secondary-btn"><i class="fa-solid fa-cloud-arrow-up"></i>
+                                <span data-i18n="sync_push">Đẩy lên Cloud</span></button>
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label data-i18n="attendance_data">Dữ liệu chấm công</label>
                         <button id="export-btn" class="secondary-btn full-width"><i class="fa-solid fa-file-csv"></i>
                             <span data-i18n="export_csv">Xuất File CSV (Tháng này)</span></button>
+                        <div class="sync-actions-grid" style="margin-top: 8px;">
+                            <button id="export-json-btn" class="secondary-btn"><i class="fa-solid fa-download"></i>
+                                <span data-i18n="backup_json">Sao lưu JSON</span></button>
+                            <button id="import-json-btn" class="secondary-btn"><i class="fa-solid fa-upload"></i>
+                                <span data-i18n="restore_json">Nhập JSON</span></button>
+                            <input type="file" id="import-json-file" accept=".json" class="hidden">
+                        </div>
                     </div>
 
                     <button id="save-settings-btn" class="primary-btn full-width" data-i18n="save_settings">Lưu Cài

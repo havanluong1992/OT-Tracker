@@ -137,6 +137,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginPassInput = document.getElementById('login-pass');
     const langBtn = document.getElementById('lang-btn');
     const langText = document.getElementById('lang-text');
+    const syncBtn = document.getElementById('sync-btn');
+    const syncStatusText = document.getElementById('sync-status-text');
+    const syncPullBtn = document.getElementById('sync-pull-btn');
+    const syncPushBtn = document.getElementById('sync-push-btn');
+    const exportJsonBtn = document.getElementById('export-json-btn');
+    const importJsonBtn = document.getElementById('import-json-btn');
+    const importJsonFile = document.getElementById('import-json-file');
+
+    // Cloud Sync State
+    let cloudSyncStatus = 'idle'; // idle | syncing | synced | offline | error
+    let lastSyncedAt = null;
+    let lastPullTimestamp = 0;
+    const stateSyncTimers = {};
+    const canUseCloudApi = window.location.protocol === 'http:' || window.location.protocol === 'https:';
 
     // State
     let selectedDate = new Date();
@@ -186,7 +200,23 @@ document.addEventListener('DOMContentLoaded', () => {
             ot_leave_btn: "Phép OT", ot_leave_title: "Quản Lý Phép OT",
             ot_admin_edit_hint: "Chế độ Admin: Nhập Phép phát sinh & sửa Phép đã sử dụng",
             reset_ot_leave_confirm: "Khôi phục dữ liệu phép OT về mặc định tự động?",
-            reset_ot_leave_success: "Đã khôi phục dữ liệu phép OT!"
+            reset_ot_leave_success: "Đã khôi phục dữ liệu phép OT!",
+            cloud_sync_title: "Đồng bộ Cloud (Neon Postgres)",
+            sync_checking: "Đang kiểm tra kết nối...",
+            sync_syncing: "Đang đồng bộ với Neon...",
+            sync_synced: "Đã đồng bộ Neon lúc",
+            sync_offline: "Chế độ cục bộ (chưa kết nối Cloud)",
+            sync_error: "Lỗi đồng bộ Cloud (đã lưu trên máy)",
+            sync_pull: "Tải từ Cloud",
+            sync_push: "Đẩy lên Cloud",
+            sync_pull_success: "Đã tải dữ liệu mới nhất từ Neon!",
+            sync_push_success: "Đã đẩy toàn bộ dữ liệu lên Neon!",
+            sync_push_confirm: "Đẩy toàn bộ dữ liệu trên thiết bị này lên Neon Cloud?",
+            backup_json: "Sao lưu JSON",
+            restore_json: "Nhập JSON",
+            json_exported: "Đã tải file sao lưu JSON!",
+            json_imported: "Đã nhập dữ liệu & đồng bộ lên Cloud!",
+            json_invalid: "File JSON không hợp lệ!"
         },
         ko: {
             total_ot: "총 초과 근무(OT)", meal_tickets: "식권(개)", sunday: "일요일(OT)", work_day: "근무 일자",
@@ -219,7 +249,23 @@ document.addEventListener('DOMContentLoaded', () => {
             ot_leave_btn: "OT 휴가", ot_leave_title: "OT 휴가 관리",
             ot_admin_edit_hint: "관리자 모드: 발생 연차 입력 및 사용 연차 수정 가능",
             reset_ot_leave_confirm: "OT 휴가 데이터를 초기화하시겠습니까?",
-            reset_ot_leave_success: "OT 휴가 데이터가 초기화되었습니다!"
+            reset_ot_leave_success: "OT 휴가 데이터가 초기화되었습니다!",
+            cloud_sync_title: "클라우드 동기화 (Neon Postgres)",
+            sync_checking: "연결 확인 중...",
+            sync_syncing: "Neon과 동기화 중...",
+            sync_synced: "Neon 동기화 완료:",
+            sync_offline: "로컬 모드 (클라우드 미연결)",
+            sync_error: "클라우드 동기화 오류 (로컬 저장됨)",
+            sync_pull: "클라우드에서 받기",
+            sync_push: "클라우드로 올리기",
+            sync_pull_success: "Neon에서 최신 데이터를 불러왔습니다!",
+            sync_push_success: "모든 데이터를 Neon에 저장했습니다!",
+            sync_push_confirm: "이 기기의 모든 데이터를 Neon 클라우드에 업로드하시겠습니까?",
+            backup_json: "JSON 백업",
+            restore_json: "JSON 복원",
+            json_exported: "JSON 백업 파일을 다운로드했습니다!",
+            json_imported: "데이터 복원 및 클라우드 동기화 완료!",
+            json_invalid: "유효하지 않은 JSON 파일입니다!"
         }
     };
 
@@ -282,6 +328,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (logsUpdated) {
             localStorage.setItem('ot_logs', JSON.stringify(logs));
+            pushFullSyncToCloud({ silent: true });
+        } else {
+            pushStateToCloud('settings', settings, 0);
         }
 
         populateTimeSelects();
@@ -293,6 +342,266 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLogs();
         loadLogForSelectedDate();
         setupEventListeners();
+        syncFromCloud({ silent: true, allowInitialPush: true });
+    }
+
+    function updateSyncIndicator(status) {
+        cloudSyncStatus = status;
+        const lang = translations[currentLang] || translations.vi;
+        if (syncBtn) {
+            syncBtn.classList.remove('syncing', 'synced', 'offline', 'error');
+            syncBtn.classList.add(status);
+            if (status === 'syncing') {
+                syncBtn.innerHTML = '<i class="fa-solid fa-rotate fa-spin"></i>';
+                syncBtn.title = lang.sync_syncing;
+            } else if (status === 'synced') {
+                syncBtn.innerHTML = '<i class="fa-solid fa-cloud"></i>';
+                syncBtn.title = lastSyncedAt ? `${lang.sync_synced} ${lastSyncedAt}` : lang.sync_synced;
+            } else if (status === 'offline') {
+                syncBtn.innerHTML = '<i class="fa-solid fa-cloud-slash"></i>';
+                syncBtn.title = lang.sync_offline;
+            } else if (status === 'error') {
+                syncBtn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                syncBtn.title = lang.sync_error;
+            }
+        }
+        if (syncStatusText) {
+            syncStatusText.className = 'sync-status-text ' + status;
+            if (status === 'syncing') syncStatusText.textContent = lang.sync_syncing;
+            else if (status === 'synced') syncStatusText.textContent = lastSyncedAt ? `${lang.sync_synced} ${lastSyncedAt}` : lang.sync_synced;
+            else if (status === 'offline') syncStatusText.textContent = lang.sync_offline;
+            else if (status === 'error') syncStatusText.textContent = lang.sync_error;
+            else syncStatusText.textContent = lang.sync_checking;
+        }
+    }
+
+    function formatSyncTime() {
+        const now = new Date();
+        return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+    }
+
+    function hasAnyLocalData() {
+        return (
+            Object.keys(logs).length > 0 ||
+            Object.keys(manualUsedLeave).length > 0 ||
+            Object.keys(manualAccruedOtLeave).length > 0 ||
+            Object.keys(manualUsedOtLeave).length > 0
+        );
+    }
+
+    async function syncFromCloud({ silent = false, allowInitialPush = false } = {}) {
+        if (!canUseCloudApi) {
+            updateSyncIndicator('offline');
+            return false;
+        }
+        updateSyncIndicator('syncing');
+        try {
+            const res = await fetch('/api/sync', { method: 'GET', cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!data.ok) throw new Error(data.error || 'Sync failed');
+
+            const remoteLogs = data.logs || {};
+            const remoteHasData =
+                Object.keys(remoteLogs).length > 0 ||
+                Boolean(data.settings) ||
+                Boolean(data.manualUsedLeave && Object.keys(data.manualUsedLeave).length > 0) ||
+                Boolean(data.manualAccruedOtLeave && Object.keys(data.manualAccruedOtLeave).length > 0) ||
+                Boolean(data.manualUsedOtLeave && Object.keys(data.manualUsedOtLeave).length > 0);
+
+            if (!remoteHasData && allowInitialPush && hasAnyLocalData()) {
+                await pushFullSyncToCloud({ silent: true });
+                return true;
+            }
+
+            logs = remoteLogs;
+            localStorage.setItem('ot_logs', JSON.stringify(logs));
+
+            if (data.settings && data.settings.startStandardTime && data.settings.standardTime) {
+                settings = data.settings;
+                localStorage.setItem('ot_settings', JSON.stringify(settings));
+            }
+            if (data.manualUsedLeave) {
+                manualUsedLeave = data.manualUsedLeave;
+                localStorage.setItem('ot_manual_used_leave', JSON.stringify(manualUsedLeave));
+            }
+            if (data.manualAccruedOtLeave) {
+                manualAccruedOtLeave = data.manualAccruedOtLeave;
+                localStorage.setItem('ot_manual_accrued_ot_leave', JSON.stringify(manualAccruedOtLeave));
+            }
+            if (data.manualUsedOtLeave) {
+                manualUsedOtLeave = data.manualUsedOtLeave;
+                localStorage.setItem('ot_manual_used_ot_leave', JSON.stringify(manualUsedOtLeave));
+            }
+
+            lastSyncedAt = formatSyncTime();
+            lastPullTimestamp = Date.now();
+            updateSyncIndicator('synced');
+
+            renderSettings();
+            renderLogs();
+            loadLogForSelectedDate();
+            if (annualLeaveModal && annualLeaveModal.classList.contains('active')) renderAnnualLeaveModal();
+            if (otLeaveModal && otLeaveModal.classList.contains('active')) renderOtLeaveModal();
+
+            if (!silent) showToast(translations[currentLang].sync_pull_success);
+            return true;
+        } catch (err) {
+            console.warn('Cloud sync pull failed:', err);
+            updateSyncIndicator(navigator.onLine ? 'offline' : 'offline');
+            if (!silent) showToast(translations[currentLang].sync_error, 'error');
+            return false;
+        }
+    }
+
+    async function pushFullSyncToCloud({ silent = false, replaceLogs = false } = {}) {
+        if (!canUseCloudApi) {
+            updateSyncIndicator('offline');
+            return false;
+        }
+        updateSyncIndicator('syncing');
+        try {
+            const res = await fetch('/api/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    logs,
+                    settings,
+                    manualUsedLeave,
+                    manualAccruedOtLeave,
+                    manualUsedOtLeave,
+                    replaceLogs
+                })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!data.ok) throw new Error(data.error || 'Push failed');
+
+            lastSyncedAt = formatSyncTime();
+            lastPullTimestamp = Date.now();
+            updateSyncIndicator('synced');
+            if (!silent) showToast(translations[currentLang].sync_push_success);
+            return true;
+        } catch (err) {
+            console.warn('Cloud full push failed:', err);
+            updateSyncIndicator('error');
+            if (!silent) showToast(translations[currentLang].sync_error, 'error');
+            return false;
+        }
+    }
+
+    async function pushLogToCloud(logEntry) {
+        if (!canUseCloudApi || !logEntry) return;
+        updateSyncIndicator('syncing');
+        try {
+            const res = await fetch('/api/logs', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(logEntry)
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            lastSyncedAt = formatSyncTime();
+            updateSyncIndicator('synced');
+        } catch (err) {
+            console.warn('Cloud log push failed:', err);
+            updateSyncIndicator('error');
+        }
+    }
+
+    async function deleteLogFromCloud(dateKey) {
+        if (!canUseCloudApi || !dateKey) return;
+        updateSyncIndicator('syncing');
+        try {
+            const res = await fetch(`/api/logs?date=${encodeURIComponent(dateKey)}`, {
+                method: 'DELETE'
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            lastSyncedAt = formatSyncTime();
+            updateSyncIndicator('synced');
+        } catch (err) {
+            console.warn('Cloud log delete failed:', err);
+            updateSyncIndicator('error');
+        }
+    }
+
+    function pushStateToCloud(key, value, delayMs = 400) {
+        if (!canUseCloudApi) return;
+        if (stateSyncTimers[key]) clearTimeout(stateSyncTimers[key]);
+        stateSyncTimers[key] = setTimeout(async () => {
+            updateSyncIndicator('syncing');
+            try {
+                const res = await fetch('/api/state', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ key, value })
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                lastSyncedAt = formatSyncTime();
+                updateSyncIndicator('synced');
+            } catch (err) {
+                console.warn(`Cloud state push (${key}) failed:`, err);
+                updateSyncIndicator('error');
+            }
+        }, delayMs);
+    }
+
+    function exportJSONBackup() {
+        const payload = {
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            logs,
+            settings,
+            manualUsedLeave,
+            manualAccruedOtLeave,
+            manualUsedOtLeave
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const lnk = document.createElement('a');
+        lnk.href = URL.createObjectURL(blob);
+        lnk.download = `OT_Tracker_Backup_${formatDateKey(new Date())}.json`;
+        lnk.click();
+        showToast(translations[currentLang].json_exported);
+    }
+
+    async function handleImportJSONFile(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            if (!parsed || typeof parsed !== 'object' || (!parsed.logs && !parsed.settings)) {
+                throw new Error('Invalid format');
+            }
+            if (parsed.logs && typeof parsed.logs === 'object') {
+                logs = parsed.logs;
+                localStorage.setItem('ot_logs', JSON.stringify(logs));
+            }
+            if (parsed.settings && typeof parsed.settings === 'object') {
+                settings = parsed.settings;
+                localStorage.setItem('ot_settings', JSON.stringify(settings));
+            }
+            if (parsed.manualUsedLeave && typeof parsed.manualUsedLeave === 'object') {
+                manualUsedLeave = parsed.manualUsedLeave;
+                localStorage.setItem('ot_manual_used_leave', JSON.stringify(manualUsedLeave));
+            }
+            if (parsed.manualAccruedOtLeave && typeof parsed.manualAccruedOtLeave === 'object') {
+                manualAccruedOtLeave = parsed.manualAccruedOtLeave;
+                localStorage.setItem('ot_manual_accrued_ot_leave', JSON.stringify(manualAccruedOtLeave));
+            }
+            if (parsed.manualUsedOtLeave && typeof parsed.manualUsedOtLeave === 'object') {
+                manualUsedOtLeave = parsed.manualUsedOtLeave;
+                localStorage.setItem('ot_manual_used_ot_leave', JSON.stringify(manualUsedOtLeave));
+            }
+            renderSettings();
+            renderLogs();
+            loadLogForSelectedDate();
+            await pushFullSyncToCloud({ silent: true, replaceLogs: true });
+            showToast(translations[currentLang].json_imported);
+        } catch (err) {
+            showToast(translations[currentLang].json_invalid, 'error');
+        } finally {
+            e.target.value = '';
+        }
     }
 
     function updateUIText() {
@@ -318,6 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateMonthDisplay();
         renderLogs();
         loadLogForSelectedDate();
+        updateSyncIndicator(cloudSyncStatus);
     }
 
     function setupEventListeners() {
@@ -413,6 +723,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const exportBtn = document.getElementById('export-btn');
         exportBtn?.addEventListener('click', exportCSV);
 
+        syncBtn?.addEventListener('click', () => syncFromCloud({ silent: false }));
+        syncPullBtn?.addEventListener('click', () => syncFromCloud({ silent: false }));
+        syncPushBtn?.addEventListener('click', () => {
+            if (confirm(translations[currentLang].sync_push_confirm)) {
+                pushFullSyncToCloud({ silent: false });
+            }
+        });
+        exportJsonBtn?.addEventListener('click', exportJSONBackup);
+        importJsonBtn?.addEventListener('click', () => importJsonFile?.click());
+        importJsonFile?.addEventListener('change', handleImportJSONFile);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastPullTimestamp > 10000) {
+                syncFromCloud({ silent: true });
+            }
+        });
+
         if (settingsModal) {
             settingsModal.addEventListener('click', (e) => {
                 if (e.target === settingsModal) closeModal(settingsModal);
@@ -464,6 +791,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (manualUsedLeave[year]) {
                     delete manualUsedLeave[year];
                     localStorage.setItem('ot_manual_used_leave', JSON.stringify(manualUsedLeave));
+                    pushStateToCloud('manual_used_leave', manualUsedLeave, 0);
                 }
                 showToast(lang.reset_leave_success || "Đã khôi phục!");
                 renderAnnualLeaveModal();
@@ -489,6 +817,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (manualUsedOtLeave[year]) delete manualUsedOtLeave[year];
                 localStorage.setItem('ot_manual_accrued_ot_leave', JSON.stringify(manualAccruedOtLeave));
                 localStorage.setItem('ot_manual_used_ot_leave', JSON.stringify(manualUsedOtLeave));
+                pushStateToCloud('manual_accrued_ot_leave', manualAccruedOtLeave, 0);
+                pushStateToCloud('manual_used_ot_leave', manualUsedOtLeave, 0);
                 showToast(lang.reset_ot_leave_success || "Đã khôi phục!");
                 renderOtLeaveModal();
             }
@@ -518,6 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (confirm(translations[currentLang].delete_confirm)) {
             delete logs[dateKey];
             localStorage.setItem('ot_logs', JSON.stringify(logs));
+            deleteLogFromCloud(dateKey);
             showToast(translations[currentLang].delete_success);
             if (formatDateKey(selectedDate) === dateKey) loadLogForSelectedDate();
             renderLogs();
@@ -792,6 +1123,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         localStorage.setItem('ot_logs', JSON.stringify(logs));
         renderLogs();
+        await pushLogToCloud(logs[dk]);
         if (triggerBtn) { triggerBtn.innerHTML = orig; triggerBtn.disabled = false; }
         showToast(translations[currentLang].save_success);
     }
@@ -1079,6 +1411,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         if (logsUpdated) {
             localStorage.setItem('ot_logs', JSON.stringify(logs));
+            pushFullSyncToCloud({ silent: true });
+        } else {
+            pushStateToCloud('settings', settings, 0);
         }
 
         showToast(translations[currentLang].settings_saved);
@@ -1373,6 +1708,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         manualUsedLeave[year][m] = val;
                         usedList[m] = val;
                         localStorage.setItem('ot_manual_used_leave', JSON.stringify(manualUsedLeave));
+                        pushStateToCloud('manual_used_leave', manualUsedLeave);
 
                         updateLeaveTotals();
                     });
@@ -1588,6 +1924,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     manualAccruedOtLeave[year][m] = val;
                     accruedList[m] = val;
                     localStorage.setItem('ot_manual_accrued_ot_leave', JSON.stringify(manualAccruedOtLeave));
+                    pushStateToCloud('manual_accrued_ot_leave', manualAccruedOtLeave);
 
                     updateOtLeaveTotals();
                 });
@@ -1606,6 +1943,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         manualUsedOtLeave[year][m] = val;
                         usedList[m] = val;
                         localStorage.setItem('ot_manual_used_ot_leave', JSON.stringify(manualUsedOtLeave));
+                        pushStateToCloud('manual_used_ot_leave', manualUsedOtLeave);
 
                         updateOtLeaveTotals();
                     });

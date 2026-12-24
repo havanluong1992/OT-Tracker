@@ -1,0 +1,11 @@
+bin/
+obj/
+*.cs
+*.csproj
+.env
+.env.local
+.env.*.local
+node_modules/
+HUONG_DAN_CAI_DAT.md
+README.md
+schema.sql

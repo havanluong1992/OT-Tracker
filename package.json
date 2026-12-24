@@ -1,0 +1,18 @@
+{
+  "name": "overtime-tracker",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OT Tracker PWA synced across Phone & PC via Vercel Functions and Neon Postgres",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npx vercel dev",
+    "deploy": "npx vercel --prod"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "@vercel/functions": "^3.9.0"
+  }
+}
