@@ -1829,6 +1829,7 @@ select {
     gap: 8px;
     background: rgba(15, 23, 42, 0.52);
     box-shadow: none;
+    flex-wrap: wrap;
 }
 
 .holiday-panel {
